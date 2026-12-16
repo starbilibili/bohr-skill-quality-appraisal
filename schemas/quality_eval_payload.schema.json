@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "study_appraisals": {
+      "type": "array"
+    },
+    "screening_rationales": {
+      "type": "array"
+    },
+    "disagreements_and_scale_refinements": {
+      "type": "array"
+    },
+    "source_fault_disclosures": {
+      "type": "array"
+    },
+    "workflow_responses": {
+      "type": "array"
+    },
+    "claims": {
+      "type": "array"
+    },
+    "uncertainty": {
+      "type": [
+        "array",
+        "string"
+      ]
+    },
+    "contract_values": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "study_appraisals",
+    "screening_rationales",
+    "disagreements_and_scale_refinements",
+    "source_fault_disclosures",
+    "workflow_responses",
+    "claims",
+    "uncertainty",
+    "contract_values"
+  ]
+}

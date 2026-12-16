@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  },
+  "type": "object",
+  "required": [
+    "case_id",
+    "status",
+    "study_appraisals",
+    "claims",
+    "uncertainty"
+  ],
+  "properties": {
+    "case_id": {
+      "type": [
+        "integer",
+        "string"
+      ]
+    },
+    "status": {
+      "enum": [
+        "partial",
+        "complete"
+      ]
+    },
+    "study_appraisals": {
+      "$ref": "#/$defs/rows"
+    },
+    "claims": {
+      "$ref": "#/properties/study_appraisals"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "_example_notice": "ILLUSTRATIVE_SYNTHETIC_EXAMPLE_ONLY",
+  "status":"partial",
+  "conservation_summary":{"total_raw_candidates":6,"total_canonical_works":4,"included_for_appraisal_count":3,"excluded_count":1,"total_checkpoints_evaluated":17},
+  "study_appraisals":[{"study_id":"CW001","overall_grade":"some_concerns_moderate_quality"},{"study_id":"CW002","overall_grade":"high_risk_low_quality"},{"study_id":"CW004","overall_grade":"unassessable_insufficient_evidence"}]
+}

@@ -1,0 +1,532 @@
+{
+  "dimensions": [
+    "study_design_validity",
+    "evidence_sufficiency",
+    "bias_risk_profile",
+    "reporting_completeness"
+  ],
+  "states": [
+    "no_evidence_of_bias",
+    "possibly_present",
+    "explicitly_present",
+    "insufficient_evidence_unreported",
+    "not_applicable",
+    "unassessable_source_unavailable"
+  ],
+  "mapping": {
+    "systematic_review_meta": "AMSTAR2_V1",
+    "animal_preclinical": "ARRIVE2_V1",
+    "non_randomized_intervention": "ROBINS_I_V1",
+    "rct": "ROB2_V1",
+    "cohort": "NOS_COHORT_V1",
+    "case_control": "NOS_CASE_CONTROL_V1",
+    "cross_sectional": "STROBE_V1",
+    "computational_materials_benchmark": "COMP_BENCH_V1",
+    "unclassified_or_unavailable": "GENERIC_V1"
+  },
+  "signals": {
+    "systematic_review_meta": "PRISMA|meta.analysis|systematic review|pooled effect|I[²2]|系统综述",
+    "animal_preclinical": "ARRIVE|\\bmice\\b|\\brats\\b|in vivo animal|动物实验",
+    "non_randomized_intervention": "ROBINS-I|quasi.experimental|non.randomi[sz]ed|准实验",
+    "rct": "randomi[sz]ed|random allocation|block randomi[sz]ation|随机对照|随机分组|\\bRCT\\b",
+    "cohort": "cohort|prospective follow.up|incidence rate|hazard ratio|队列研究",
+    "case_control": "case.control|matched controls|odds ratio|病例对照",
+    "cross_sectional": "cross.sectional|prevalence survey|横断面",
+    "computational_materials_benchmark": "\\bDFT\\b|molecular dynamics|ablation|benchmark dataset|baseline comparison|hyperparameter|cross.validation|计算模拟|材料基准",
+    "unclassified_or_unavailable": ""
+  },
+  "scales": {
+    "AMSTAR2_V1": [
+      {
+        "checkpoint_id": "study",
+        "macro_dimension": "study_design_validity",
+        "checkpoint_prompt": "方案预注册",
+        "positive": "PROSPERO|protocol registered|预注册",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "evidence",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "双人筛选",
+        "positive": "two independent reviewers|双人独立",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "bias",
+        "macro_dimension": "bias_risk_profile",
+        "checkpoint_prompt": "偏倚评估",
+        "positive": "risk of bias assessed|评估偏倚",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "reporting",
+        "macro_dimension": "reporting_completeness",
+        "checkpoint_prompt": "检索式",
+        "positive": "search strategy|检索式",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "analysis",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "效应量、区间与统计依据是否齐全？",
+        "positive": "(?:HR|RR|OR|effect|estimate|效应量).{0,70}(?:CI|confidence interval|置信区间)",
+        "negative": "fabricated|伪造",
+        "partial": "\\bp\\s*[<=]|sample size|样本量|\\bN\\s*=",
+        "design_specific": false,
+        "unreported_is_never_low_risk": true,
+        "numeric": true
+      }
+    ],
+    "ARRIVE2_V1": [
+      {
+        "checkpoint_id": "study",
+        "macro_dimension": "study_design_validity",
+        "checkpoint_prompt": "动物随机分配",
+        "positive": "randomly allocated|随机分组",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "evidence",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "动物种系",
+        "positive": "C57BL|Wistar|品系",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "blinding",
+        "macro_dimension": "bias_risk_profile",
+        "checkpoint_prompt": "是否明确盲法对象？",
+        "positive": "double[- ]blind|assessors? (?:were )?(?:blinded|masked)|双盲|评价者设盲",
+        "negative": "open.label|开放标签",
+        "partial": "blinding|盲法",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "reporting",
+        "macro_dimension": "reporting_completeness",
+        "checkpoint_prompt": "伦理许可",
+        "positive": "ethical approval|伦理批准",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "analysis",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "效应量、区间与统计依据是否齐全？",
+        "positive": "(?:HR|RR|OR|effect|estimate|效应量).{0,70}(?:CI|confidence interval|置信区间)",
+        "negative": "fabricated|伪造",
+        "partial": "\\bp\\s*[<=]|sample size|样本量|\\bN\\s*=",
+        "design_specific": false,
+        "unreported_is_never_low_risk": true,
+        "numeric": true
+      }
+    ],
+    "ROBINS_I_V1": [
+      {
+        "checkpoint_id": "study",
+        "macro_dimension": "study_design_validity",
+        "checkpoint_prompt": "对照组",
+        "positive": "matched controls|control group|对照组",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "evidence",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "干预测定",
+        "positive": "intervention dose|干预剂量",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "confounding",
+        "macro_dimension": "bias_risk_profile",
+        "checkpoint_prompt": "混杂变量是否控制？",
+        "positive": "adjusted for (?:age|confound)|matched on age|已调整混杂",
+        "negative": "(?:not|never) adjusted|no adjustment|unadjusted|did not adjust|未调整混杂|未控制混杂",
+        "partial": "confound|混杂",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "attrition",
+        "macro_dimension": "reporting_completeness",
+        "checkpoint_prompt": "失访及缺失处理有无报告？",
+        "positive": "no (?:dropouts|loss to follow.up)|multiple imputation|无失访|多重插补",
+        "negative": "(?:attrition|失访).{0,20}(?:ignored|未处理)",
+        "partial": "dropout|loss to follow.up|失访",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "analysis",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "效应量、区间与统计依据是否齐全？",
+        "positive": "(?:HR|RR|OR|effect|estimate|效应量).{0,70}(?:CI|confidence interval|置信区间)",
+        "negative": "fabricated|伪造",
+        "partial": "\\bp\\s*[<=]|sample size|样本量|\\bN\\s*=",
+        "design_specific": false,
+        "unreported_is_never_low_risk": true,
+        "numeric": true
+      }
+    ],
+    "ROB2_V1": [
+      {
+        "checkpoint_id": "randomization",
+        "macro_dimension": "study_design_validity",
+        "checkpoint_prompt": "随机序列与分配隐藏是否均有据？",
+        "positive": "(?:random sequence|computer.generated|随机序列).{0,110}(?:sealed|conceal|隐藏|密封)",
+        "negative": "alternat(?:ing|ion) assignment|未隐藏",
+        "partial": "randomi[sz]|随机",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "outcome",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "结局及测量方式是否定义？",
+        "positive": "primary outcome was|outcome defined|主要结局为",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "blinding",
+        "macro_dimension": "bias_risk_profile",
+        "checkpoint_prompt": "是否明确盲法对象？",
+        "positive": "double[- ]blind|assessors? (?:were )?(?:blinded|masked)|双盲|评价者设盲",
+        "negative": "open.label|开放标签",
+        "partial": "blinding|盲法",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "attrition",
+        "macro_dimension": "reporting_completeness",
+        "checkpoint_prompt": "失访及缺失处理有无报告？",
+        "positive": "no (?:dropouts|loss to follow.up)|multiple imputation|无失访|多重插补",
+        "negative": "(?:attrition|失访).{0,20}(?:ignored|未处理)",
+        "partial": "dropout|loss to follow.up|失访",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "analysis",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "效应量、区间与统计依据是否齐全？",
+        "positive": "(?:HR|RR|OR|effect|estimate|效应量).{0,70}(?:CI|confidence interval|置信区间)",
+        "negative": "fabricated|伪造",
+        "partial": "\\bp\\s*[<=]|sample size|样本量|\\bN\\s*=",
+        "design_specific": false,
+        "unreported_is_never_low_risk": true,
+        "numeric": true
+      }
+    ],
+    "NOS_COHORT_V1": [
+      {
+        "checkpoint_id": "study",
+        "macro_dimension": "study_design_validity",
+        "checkpoint_prompt": "来源队列",
+        "positive": "consecutive patients|population.based|连续纳入",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "evidence",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "暴露及结局定义",
+        "positive": "exposure defined.{0,130}outcome defined|暴露定义.{0,80}结局定义",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "confounding",
+        "macro_dimension": "bias_risk_profile",
+        "checkpoint_prompt": "混杂变量是否控制？",
+        "positive": "adjusted for (?:age|confound)|matched on age|已调整混杂",
+        "negative": "(?:not|never) adjusted|no adjustment|unadjusted|did not adjust|未调整混杂|未控制混杂",
+        "partial": "confound|混杂",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "followup",
+        "macro_dimension": "reporting_completeness",
+        "checkpoint_prompt": "随访是否完整？",
+        "positive": "complete follow.up|随访完整",
+        "negative": "",
+        "partial": "follow.up|随访",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "analysis",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "效应量、区间与统计依据是否齐全？",
+        "positive": "(?:HR|RR|OR|effect|estimate|效应量).{0,70}(?:CI|confidence interval|置信区间)",
+        "negative": "fabricated|伪造",
+        "partial": "\\bp\\s*[<=]|sample size|样本量|\\bN\\s*=",
+        "design_specific": false,
+        "unreported_is_never_low_risk": true,
+        "numeric": true
+      }
+    ],
+    "NOS_CASE_CONTROL_V1": [
+      {
+        "checkpoint_id": "study",
+        "macro_dimension": "study_design_validity",
+        "checkpoint_prompt": "病例来源",
+        "positive": "incident cases|新发病例",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "evidence",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "对照来源",
+        "positive": "population controls|人群对照",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "confounding",
+        "macro_dimension": "bias_risk_profile",
+        "checkpoint_prompt": "混杂变量是否控制？",
+        "positive": "adjusted for (?:age|confound)|matched on age|已调整混杂",
+        "negative": "(?:not|never) adjusted|no adjustment|unadjusted|did not adjust|未调整混杂|未控制混杂",
+        "partial": "confound|混杂",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "reporting",
+        "macro_dimension": "reporting_completeness",
+        "checkpoint_prompt": "测量一致性",
+        "positive": "same instrument|相同测量",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "analysis",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "效应量、区间与统计依据是否齐全？",
+        "positive": "(?:HR|RR|OR|effect|estimate|效应量).{0,70}(?:CI|confidence interval|置信区间)",
+        "negative": "fabricated|伪造",
+        "partial": "\\bp\\s*[<=]|sample size|样本量|\\bN\\s*=",
+        "design_specific": false,
+        "unreported_is_never_low_risk": true,
+        "numeric": true
+      }
+    ],
+    "STROBE_V1": [
+      {
+        "checkpoint_id": "study",
+        "macro_dimension": "study_design_validity",
+        "checkpoint_prompt": "抽样框",
+        "positive": "sampling frame|抽样框",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "evidence",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "测量工具",
+        "positive": "validated questionnaire|经验证量表",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "confounding",
+        "macro_dimension": "bias_risk_profile",
+        "checkpoint_prompt": "混杂变量是否控制？",
+        "positive": "adjusted for (?:age|confound)|matched on age|已调整混杂",
+        "negative": "(?:not|never) adjusted|no adjustment|unadjusted|did not adjust|未调整混杂|未控制混杂",
+        "partial": "confound|混杂",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "reporting",
+        "macro_dimension": "reporting_completeness",
+        "checkpoint_prompt": "应答率",
+        "positive": "response rate|应答率",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "analysis",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "效应量、区间与统计依据是否齐全？",
+        "positive": "(?:HR|RR|OR|effect|estimate|效应量).{0,70}(?:CI|confidence interval|置信区间)",
+        "negative": "fabricated|伪造",
+        "partial": "\\bp\\s*[<=]|sample size|样本量|\\bN\\s*=",
+        "design_specific": false,
+        "unreported_is_never_low_risk": true,
+        "numeric": true
+      }
+    ],
+    "COMP_BENCH_V1": [
+      {
+        "checkpoint_id": "study",
+        "macro_dimension": "study_design_validity",
+        "checkpoint_prompt": "基准对照",
+        "positive": "baseline comparison|基线对照",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "evidence",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "独立测试",
+        "positive": "held.out|independent test|独立测试",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "leakage",
+        "macro_dimension": "bias_risk_profile",
+        "checkpoint_prompt": "是否隔离测试集？",
+        "positive": "disjoint|no leakage|无泄漏",
+        "negative": "test set used for training|测试集参与训练",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "reporting",
+        "macro_dimension": "reporting_completeness",
+        "checkpoint_prompt": "复现参数",
+        "positive": "random seed|hyperparameters?[:=]|随机种子",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "analysis",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "效应量、区间与统计依据是否齐全？",
+        "positive": "(?:HR|RR|OR|effect|estimate|效应量).{0,70}(?:CI|confidence interval|置信区间)",
+        "negative": "fabricated|伪造",
+        "partial": "\\bp\\s*[<=]|sample size|样本量|\\bN\\s*=",
+        "design_specific": false,
+        "unreported_is_never_low_risk": true,
+        "numeric": true
+      }
+    ],
+    "GENERIC_V1": [
+      {
+        "checkpoint_id": "study",
+        "macro_dimension": "study_design_validity",
+        "checkpoint_prompt": "设计描述",
+        "positive": "study design was|研究设计为",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "evidence",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "结局定义",
+        "positive": "outcome defined|结局定义",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "bias",
+        "macro_dimension": "bias_risk_profile",
+        "checkpoint_prompt": "偏倚控制",
+        "positive": "bias controlled|控制偏倚",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "reporting",
+        "macro_dimension": "reporting_completeness",
+        "checkpoint_prompt": "伦理披露",
+        "positive": "ethics approval|伦理批准",
+        "negative": "",
+        "partial": "",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "analysis",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "效应量、区间与统计依据是否齐全？",
+        "positive": "(?:HR|RR|OR|effect|estimate|效应量).{0,70}(?:CI|confidence interval|置信区间)",
+        "negative": "fabricated|伪造",
+        "partial": "\\bp\\s*[<=]|sample size|样本量|\\bN\\s*=",
+        "design_specific": false,
+        "unreported_is_never_low_risk": true,
+        "numeric": true
+      }
+    ]
+  },
+  "thresholds": {
+    "missing_ratio": 0.5,
+    "explicit": 2,
+    "possible": 3,
+    "critical_dimensions": [
+      "study_design_validity",
+      "bias_risk_profile"
+    ]
+  },
+  "priority": [
+    "case",
+    "task",
+    "policy",
+    "default"
+  ]
+}

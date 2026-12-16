@@ -1,0 +1,110 @@
+{
+  "case_id": "synthetic-quality",
+  "research_question": "SGLT2 与心衰再入院研究的证据支持程度",
+  "screening_scope": {
+    "inclusion_terms": [
+      "SGLT2"
+    ],
+    "exclusion_terms": [
+      "drought"
+    ]
+  },
+  "scale_mapping": {
+    "rct": "ROB2_V1",
+    "cohort": "NOS_COHORT_V1"
+  },
+  "extra_checkpoints": [
+    {
+      "checkpoint_id": "custom_statistical_boundary_check",
+      "macro_dimension": "reporting_completeness",
+      "checkpoint_prompt": "多重比较是否预设校正？",
+      "not_applicable": true,
+      "na_reason": "本工单仅评价单一主要终点",
+      "numeric": true
+    }
+  ],
+  "workflow": {
+    "query": "检索范围？",
+    "reference": "如何追踪引文？",
+    "iteration": "如何更新？",
+    "quality": "如何评级？"
+  },
+  "resources": [
+    {
+      "title": "ignored"
+    }
+  ],
+  "datasets": [
+    {}
+  ],
+  "expected_artifacts": [
+    "result.json"
+  ],
+  "output_contract": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$defs": {
+      "rows": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "type": "object",
+    "required": [
+      "case_id",
+      "status",
+      "study_appraisals",
+      "claims",
+      "uncertainty"
+    ],
+    "properties": {
+      "case_id": {
+        "type": [
+          "integer",
+          "string"
+        ]
+      },
+      "status": {
+        "enum": [
+          "partial",
+          "complete"
+        ]
+      },
+      "study_appraisals": {
+        "$ref": "#/$defs/rows"
+      },
+      "claims": {
+        "$ref": "#/properties/study_appraisals"
+      },
+      "research_question_and_scope": {},
+      "scale_mapping_summary": {},
+      "conservation_summary": {},
+      "screening_provenance": {},
+      "disagreements_and_scale_refinements": {},
+      "unassessable_queue": {},
+      "source_health_and_faults": {},
+      "reference_graph_links": {},
+      "workflow_responses": {},
+      "sources": {},
+      "uncertainty": {},
+      "change_records": {},
+      "human_review_items": {},
+      "summary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "total_canonical_works": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "additionalProperties": false,
+    "result_json": "result.json"
+  },
+  "document_order": [
+    "study_rct_chen2024.md",
+    "study_cohort_smith2023.md"
+  ]
+}

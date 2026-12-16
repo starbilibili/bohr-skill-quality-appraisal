@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "research_question": {
+      "type": "string"
+    },
+    "screening_scope": {
+      "type": "object"
+    },
+    "scale_selection_policy": {
+      "type": "object"
+    },
+    "study_design_assignments": {
+      "type": "array"
+    },
+    "non_overreach_locks": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "research_question",
+    "screening_scope",
+    "scale_selection_policy",
+    "study_design_assignments",
+    "non_overreach_locks"
+  ]
+}

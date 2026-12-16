@@ -1,0 +1,19 @@
+{
+  "appraisal_plan": {
+    "scale_selection_policy": {},
+    "study_design_assignments": [],
+    "screening_scope": {"inclusion_terms": ["SGLT2"]},
+    "research_question": "心衰再入院评价"
+  },
+  "review_overlay": {"checkpoint_overrides":[
+    {"study_id":"CW001","checkpoint_id":"outcome","checkpoint_judgment":"no_evidence_of_bias",
+     "evidence_quote":"The primary outcome was readmission verified by chart review.",
+     "rationale":"附录明确核读记录来源，核实结局定义。",
+     "scale_refinement_note":"结局定义检查增加病历核验来源。"}
+  ]},
+  "quality_eval_payload": {
+    "uncertainty":["仅限提供材料，需复核同义表达与随访定义。"],
+    "contract_values":{"title":"合成报告","version":"v1.2"}
+  },
+  "draft.md":"优先核对混杂调整依据和随访记录。仅摘要条目待补取全文。"
+}
