@@ -1,34 +1,39 @@
 # 文献研究质量评价 1.0
 
 在包根运行 `python3 -B examples/run_minimal_demo.py`。无需网络、安装或外部服务。
+加 `--keep-out [DIR]` 可保留演练输出目录，默认自动清理。
 支持 Python 3.9+，Linux 文件权限语义。自检用 `python3 -B scripts/self_check.py --stdlib-only`。
 默认 PDF 模式可尝试已安装的本地提取器。加 --stdlib-only 限定标准库。无 OCR。
 
 ## 对实际输入执行
 
 先设置 S 为本包根，I 为只读材料目录，W 为空工作目录，O 为独立输出目录。
-I 下放 case.json 与 task.md。命令从本包根运行。
+I 下放 case.json 与 task.md。命令从本包根运行，统一走单入口 skill_runner.py。
 
 ```sh
-set -eo pipefail
 S=$(pwd -P)
 I=/input
 mkdir -p /app/work
 W=$(mktemp -d /app/work/quality.XXXXXXXX)
 chmod 755 "$W"
 O=/app/output
-python3 -B scripts/quality_corpus_inventory.py --input "$I" --case "$I/case.json" --work "$W" --output "$O"
-python3 -B scripts/design_and_scale_mapper.py --work "$W"
-python3 -B scripts/checkpoint_evidence_evaluator.py --work "$W"
-python3 -B scripts/checkpoint_evidence_evaluator.py --work "$W" --rollback-verify
-python3 -B scripts/quality_reconciler.py --work "$W" --init
+R="python3 -B $S/scripts/skill_runner.py"
+$R bootstrap --input "$I" --case "$I/case.json" --work "$W" --output "$O"
+$R inventory --work "$W" --input "$I" --case "$I/case.json" --output "$O"
+$R plan --work "$W" --emit-skeleton
+# 按工单核读并补全 W 中的 appraisal_plan.json 后锁定
+$R plan --work "$W" --plan "$W/appraisal_plan.json"
+$R execute --work "$W"
 # 按工单核读并补全 W 中的 quality_eval_payload.json，尤其未知工作流答案
-python3 -B scripts/quality_reconciler.py --work "$W" --payload "$W/quality_eval_payload.json"
-python3 -B scripts/contract_compiler.py --work "$W" --case "$I/case.json" --output "$O" --append-missing-claims
-python3 -B scripts/consistency_auditor.py --work "$W" --case "$I/case.json" --output "$O"
+$R reconcile --work "$W" --payload "$W/quality_eval_payload.json"
+$R compile --work "$W" --case "$I/case.json" --output "$O"
+$R audit --work "$W" --case "$I/case.json" --output "$O"
 ```
 
-复核阶段用 inspect_quality_corpus.py --work "$W" --search 关键词。tool_runner.py --work "$W" -- wc -l "$I/task.md" 留存命令证据。
+中断后用 `$R run-auto --work "$W" --resume-from 步骤` 续跑至 audit；`$R status --work "$W"` 查进度。
+复核阶段用 `$R inspect --work "$W" --search 关键词`（单页上限 3200 字符，--offset/--limit 分页）。
+`$R probe --work "$W" -- wc -l "$I/task.md"` 留存只读命令证据。
+原有分脚本 CLI（quality_corpus_inventory.py 等）保持兼容，参数不变。
 自定义规则、复核覆盖和六态阈值见 resources 与 config。两个 YAML 均采用 JSON 子集，直接由标准库读取。
 目录按原件哈希锁定。使用新目录重跑。若仅修复摘要，可直接重跑末步。
 

@@ -18,6 +18,7 @@
     "animal_preclinical": "ARRIVE2_V1",
     "non_randomized_intervention": "ROBINS_I_V1",
     "rct": "ROB2_V1",
+    "diagnostic_accuracy": "QUADAS2_V1",
     "cohort": "NOS_COHORT_V1",
     "case_control": "NOS_CASE_CONTROL_V1",
     "cross_sectional": "STROBE_V1",
@@ -29,6 +30,7 @@
     "animal_preclinical": "ARRIVE|\\bmice\\b|\\brats\\b|in vivo animal|动物实验",
     "non_randomized_intervention": "ROBINS-I|quasi.experimental|non.randomi[sz]ed|准实验",
     "rct": "randomi[sz]ed|random allocation|block randomi[sz]ation|随机对照|随机分组|\\bRCT\\b",
+    "diagnostic_accuracy": "QUADAS-?2|diagnostic accuracy|index test|reference standard|诊断准确[性度]|待评价试验|金标准",
     "cohort": "cohort|prospective follow.up|incidence rate|hazard ratio|队列研究",
     "case_control": "case.control|matched controls|odds ratio|病例对照",
     "cross_sectional": "cross.sectional|prevalence survey|横断面",
@@ -508,6 +510,59 @@
         "positive": "(?:HR|RR|OR|effect|estimate|效应量).{0,70}(?:CI|confidence interval|置信区间)",
         "negative": "fabricated|伪造",
         "partial": "\\bp\\s*[<=]|sample size|样本量|\\bN\\s*=",
+        "design_specific": false,
+        "unreported_is_never_low_risk": true,
+        "numeric": true
+      }
+    ],
+    "QUADAS2_V1": [
+      {
+        "checkpoint_id": "patient_selection",
+        "macro_dimension": "study_design_validity",
+        "checkpoint_prompt": "病例选择与连续入组",
+        "positive": "consecutive(?:ly)?(?: enrolled| patients)?|random sample|连续纳入|随机抽样",
+        "negative": "convenience sample|inappropriate exclusions|two[- ]gate|便利抽样|不当排除",
+        "partial": "patient selection|inclusion criteria|诊断准确|纳入标准|病例选择",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "index_test",
+        "macro_dimension": "bias_risk_profile",
+        "checkpoint_prompt": "待评价试验与阈值盲法",
+        "positive": "blinded to (?:the )?reference standard|without knowledge of (?:the )?reference|prespecified threshold|pre-specified threshold|盲法判读|预先设定阈值",
+        "negative": "unblinded to reference|threshold selected post[- ]hoc|未对金标准设盲|事后阈值",
+        "partial": "index test|待评价试验|诊断阈值",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "reference_standard",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "参考标准（金标准）",
+        "positive": "reference standard.{0,60}(?:verified|gold standard|confirmed|adjudicated)|gold standard|金标准",
+        "negative": "inadequate reference standard|differential verification|参考标准不可靠",
+        "partial": "reference standard|QUADAS-?2|diagnostic accuracy|参考标准|诊断准确",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "flow_and_timing",
+        "macro_dimension": "reporting_completeness",
+        "checkpoint_prompt": "流程与时间间隔",
+        "positive": "all patients received (?:the same )?reference standard|appropriate interval|complete flow|全部受试者接受参考标准",
+        "negative": "excluded from analysis|partial verification|indeterminate results? excluded|失访未说明|部分验证",
+        "partial": "flow and timing|interval between|时间间隔|流程",
+        "design_specific": true,
+        "unreported_is_never_low_risk": true
+      },
+      {
+        "checkpoint_id": "analysis",
+        "macro_dimension": "evidence_sufficiency",
+        "checkpoint_prompt": "效应量、区间与统计依据是否齐全？",
+        "positive": "(?:HR|RR|OR|AUC|sensitivity|specificity|effect|estimate|效应量).{0,70}(?:CI|confidence interval|置信区间)",
+        "negative": "fabricated|伪造",
+        "partial": "\\bp\\s*[<=]|sample size|样本量|\\bN\\s*=|sensitivity|specificity|灵敏度|特异度",
         "design_specific": false,
         "unreported_is_never_low_risk": true,
         "numeric": true

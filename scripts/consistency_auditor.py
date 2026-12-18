@@ -1,6 +1,7 @@
 """Eight independent release checks. Failure keeps the candidate available."""
 
 from contract_compiler import *
+from common import _hc_mod
 
 
 def audit_batch(a):
@@ -12,7 +13,7 @@ def audit_batch(a):
     gates = {}
     schema = discover_output_contract(load(a.case), notes)
     candidate = load(w / "candidate.json")
-    logged = lines(w / "tool_trace.jsonl")
+    logged = lines(w / "tool_trace.json")
 
     def last(name):
         return next(r for r in reversed(logged) if r["tool"] == name)
@@ -64,9 +65,13 @@ def audit_batch(a):
             "stage drift",
         )
 
+    verified_ctx = {}
+
     def rules():
-        r = recompute(w)
-        audit(r, load(w / "quality_rubric_snapshot.json"), v)
+        r = recompute(w, _verified=gates.get("1", False))
+        s_snap = load(w / "quality_rubric_snapshot.json")
+        audit(r, s_snap, v)
+        verified_ctx["tuple"] = (v, s_snap, r)
 
     def contract():
         case = load(a.case)
@@ -79,7 +84,10 @@ def audit_batch(a):
         require(not errors, str(errors))
 
     def rebuild():
-        require(construct(w, candidate["args"]) == candidate, "candidate mismatch")
+        require(
+            construct(w, candidate["args"], precomputed=verified_ctx.get("tuple")) == candidate,
+            "candidate mismatch",
+        )
 
     def artifacts():
         for n, b in csvs(
@@ -159,7 +167,10 @@ def audit_batch(a):
         require(
             0 < len(t) <= 2500
             and tokens(t) <= 400
-            and t == candidate["files"][FILES[3]],
+            and (
+                t == candidate["files"][FILES[3]]
+                or t == candidate.get("final_brief")
+            ),
             "brief",
         )
         require(load(w / "reconciled_quality_eval.json")["uncertainty"], "uncertainty")
@@ -185,9 +196,76 @@ def audit_batch(a):
                 pass
         final = downgrade(final, schema, errors)
     write(o / "result.json", final)
+    if not errors:
+        write(o / "final_reply_brief.md", candidate.get("final_brief") or candidate["files"][FILES[3]])
+        diag_path = w / "partial_diagnostics.json"
+        diag = load(diag_path) if diag_path.exists() else {}
+        diag.update(
+            case_id=candidate["case_id"],
+            status="partial" if candidate["partial"] else "complete",
+            pipeline_status="complete",
+            blocking_issues=[],
+            uncomputed_required_fields=[],
+            bootstrap_only=False,
+            bootstrap_placeholder_only=False,
+            gates_passed=8,
+            stage="audit",
+        )
+        write(diag_path, diag)
+        if (w / "state.json").is_file():
+            _sr = _hc_mod("skill_runner")
+            STEPS, StateManager = _sr.STEPS, _sr.StateManager
+            mgr = StateManager(w)
+            state = mgr.init_or_load(
+                skill_dir=ROOT,
+                input_dir=Path(v["input"]),
+                output_dir=o,
+                case_id=candidate["case_id"],
+            )
+            state["status"] = "complete"
+            state["current_step"] = "audit"
+            state["completed_steps"] = list(STEPS)
+            state["failed_step"] = None
+            state["blocking_issues"] = []
+            state["resume_from_hint"] = "audit"
+            state["next_cmd"] = ""
+            mgr.save(state)
+        else:
+            write(
+                w / "state.json",
+                {
+                    "schema_version": "card_a.v1",
+                    "case_id": candidate["case_id"],
+                    "paths": {
+                        "skill": str(ROOT.resolve()),
+                        "input": str(Path(v["input"]).resolve()),
+                        "work": str(w.resolve()),
+                        "output": str(o.resolve()),
+                    },
+                    "status": "complete",
+                    "current_step": "audit",
+                    "completed_steps": ["bootstrap", "inventory", "plan", "execute", "reconcile", "compile", "audit"],
+                    "failed_step": None,
+                    "step_artifacts": {},
+                    "blocking_issues": [],
+                    "advisory_issues": [],
+                    "resume_from_hint": "audit",
+                    "next_cmd": "",
+                    "history": [],
+                    "updated_at": now(),
+                },
+            )
     report_data = dict(
         gates=gates,
         blocking_issues=errors,
+        error_details=[
+            dict(code="GATE_" + e.split(" ")[1], message=e)
+            for e in errors
+            if e.startswith("Gate ")
+        ],
+        fix_hints=[
+            "修复对应门禁后重跑 audit；外围文件修复可直接重签，内容变更须重新 compile。"
+        ] if errors else [],
         advisory_issues=sorted(set(notes + candidate["advisory_issues"])),
         status=final.get("status"),
     )
@@ -201,7 +279,7 @@ def audit_batch(a):
         downgrade_sha256=digest(final) if errors else None,
     )
     if gates["7"]:
-        write(o / "tool_trace.json", lines(w / "tool_trace.jsonl"))
+        write(o / "tool_trace.json", lines(w / "tool_trace.json"))
     print(dump(report_data)[:480])
     if errors:
         sys.exit(2)

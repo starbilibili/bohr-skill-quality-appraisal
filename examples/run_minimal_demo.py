@@ -1,6 +1,6 @@
 """Synthetic fixture runner. All writes are ephemeral by default."""
 
-import sys
+import argparse, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -53,7 +53,7 @@ class Batch:
             for e in v["checkpoint_overrides"]:
                 e["evidence_anchor"] = next(
                     b["anchor"]
-                    for b in lines(self.w / "corpus_chunks.jsonl")
+                    for b in lines(self.w / "corpus_chunks.json")
                     if e["evidence_quote"] in b["text"] and not b["in_references"]
                 )
             write(self.w / "review_overlay.json", v)
@@ -116,6 +116,12 @@ class Batch:
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--stdlib-only", action="store_true")
+    p.add_argument("--keep-out", nargs="?", const="", default=None, metavar="DIR")
     a = p.parse_args()
-    with tempfile.TemporaryDirectory() as tmp:
-        print(dump(Batch(Path(tmp).resolve(), a.stdlib_only).demo()))
+    if a.keep_out is None:
+        with tempfile.TemporaryDirectory() as tmp:
+            print(dump(Batch(Path(tmp).resolve(), a.stdlib_only).demo()))
+    else:
+        base = Path(a.keep_out).resolve() if a.keep_out else Path(tempfile.mkdtemp())
+        mkdir(base)
+        print(dump(Batch(base, a.stdlib_only).demo()))

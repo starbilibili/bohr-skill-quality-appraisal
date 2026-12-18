@@ -3,13 +3,14 @@
 from quality_reconciler import *
 from design_and_scale_mapper import citations, metadata
 from quality_corpus_inventory import (
+    PAD, md5, rc4, decrypt_stream,
     chunks,
     cross_page_chunks,
     md_tables,
     FAULTS,
     sqlite_tables,
 )
-import sqlite3, py_compile
+import argparse, base64, shutil, sqlite3, subprocess, tempfile, py_compile, ast, zipfile, zlib
 
 sys.path.insert(0, str(ROOT / "examples"))
 from run_minimal_demo import Batch
@@ -26,7 +27,9 @@ def package(root, d):
         "unexpected entry",
     )
     fs = [p for p in files if p.is_file()]
-    require(len(fs) == 35 + int((root / "GITHUB_URL.txt").is_file()), "package count")
+    require(43 <= len(fs) <= 50 and len(fs) == 45 + int(url.is_file()), "package count")
+    for mod in ("evidence_index_core.py", "stat_semantics_core.py"):
+        require((root / "scripts" / mod).is_file(), "missing core " + mod)
     require(sum(p.stat().st_size for p in fs) <= 2000000, "size")
     if url.is_file():
         require(
@@ -44,15 +47,23 @@ def package(root, d):
     for j, p in enumerate(fs):
         require(
             p.name == "LICENSE"
-            or p.suffix in ".md .json .yaml .py .bib .ris .csv".split()
+            or p.suffix in ".md .py .json .yaml .yml .csv .bib .txt .tex".split()
             or p == url,
             "type",
         )
+        require(p.suffix not in (".jsonl", ".ris", ".tsv", ".xml"), "banned type")
         t = p.read_text("utf8")
         require(
             p.stat().st_size <= 500000
             and not any(
-                b in t for b in ("\x00", "/Us" + "ers/", "/ho" + "me/", "C:" + chr(92))
+                b in t
+                for b in (
+                    "\x00",
+                    "/Us" + "ers/",
+                    "/ho" + "me/",
+                    "C:" + chr(92),
+                    "/private/" + "local/",
+                )
             ),
             "unsafe text " + p.name,
         )
@@ -70,6 +81,26 @@ def package(root, d):
     skill = (root / "SKILL.md").read_text()
     require(
         175 <= len(skill.splitlines()) <= 195 and tokens(skill) < 3000, "skill budget"
+    )
+    require((root / "SKILL.md").stat().st_size <= 6500, "skill bytes")
+    core = root / "scripts/harness_core"
+    for name in (
+        "__init__.py",
+        "bootstrap_skeleton.py",
+        "bounded_io.py",
+        "common_schema.py",
+        "error_accumulator.py",
+        "skill_runner.py",
+    ):
+        require((core / name).is_file(), "harness core " + name)
+    src = (root / "scripts/contract_compiler.py").read_text("utf8")
+    render_src = next(
+        ast.get_source_segment(src, node)
+        for node in ast.parse(src).body
+        if isinstance(node, ast.FunctionDef) and node.name == "render"
+    )
+    require(
+        "dump(" not in render_src and "json.dumps(" not in render_src, "render dump"
     )
     desc = (root / "SUBMISSION.md").read_text()
     require(
@@ -259,10 +290,42 @@ def probes(d):
         p.chmod(0o644)
 
 
+def strict_github(root):
+    import urllib.request
+    import urllib.error
+    import time
+
+    text = (root / "GITHUB_URL.txt").read_text("utf8")
+    require(
+        re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+\n?", text),
+        "single-line GitHub URL",
+    )
+    repo = text.strip()
+    raw = (
+        repo.replace("https://github.com/", "https://raw.githubusercontent.com/")
+        + "/HEAD/SKILL.md"
+    )
+    for target in (repo, raw):
+        last = None
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(target, timeout=30) as resp:
+                    require(resp.status == 200, "HTTP 200 " + target)
+                last = None
+                break
+            except (urllib.error.URLError, OSError) as exc:
+                last = exc
+                time.sleep(2 * (attempt + 1))
+        require(last is None, "network " + str(last))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stdlib-only", action="store_true")
+    parser.add_argument("--strict-github", action="store_true")
     a = parser.parse_args()
+    if a.strict_github:
+        strict_github(ROOT)
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp).resolve()
         n = package(ROOT, d)
@@ -270,7 +333,7 @@ def main():
         isolated = d / "offline"
         shutil.copytree(ROOT, isolated)
         (isolated / "GITHUB_URL.txt").unlink(missing_ok=True)
-        require(package(isolated, d) == 35, "missing URL allowance")
+        require(package(isolated, d) == 45, "missing URL allowance")
         real = mkdir(d / "real")
         alias = d / "alias"
         alias.symlink_to(real, target_is_directory=True)
@@ -279,7 +342,7 @@ def main():
             r = batch.demo()
             excerpt = batch.call(7, "--search", "unknownword")
             require(
-                len(excerpt) <= 6000 and "retrieval_diagnostics" in json.loads(excerpt),
+                len(excerpt) <= 3200 and "retrieval_diagnostics" in json.loads(excerpt),
                 "inspect",
             )
             batch.call(6)

@@ -1,9 +1,14 @@
 """Canonical works, source-backed design selection and rubric lock."""
 
 from common import *
+from common import ErrorAccumulator
 
 AUTHOR_YEAR_STOPWORDS = set(TAX["stopwords"])
 DOI = r"10\.\d{4,9}/[-._;()/:a-z0-9]+"
+_SIGNAL_PATTERNS = [(k, re.compile(p, re.I)) for k, p in SCALES["signals"].items() if p]
+_DIAG_PROMOTE_RE = re.compile(r"QUADAS-?2|diagnostic accuracy|诊断准确[性度]", re.I)
+_DIAG_PAIR_A = re.compile(r"index test|待评价试验", re.I)
+_DIAG_PAIR_B = re.compile(r"reference standard|金标准", re.I)
 
 
 def citations(text):
@@ -285,6 +290,14 @@ def expand(items):
     return list(result.values())
 
 
+def manual_evidence(manual):
+    ev = obj(manual.get("design_evidence"))
+    return (
+        manual.get("anchor") or ev.get("anchor"),
+        manual.get("quote") or ev.get("quote"),
+    )
+
+
 def make_plan(inv, case, blocks, plan):
     locks = {
         k: True
@@ -306,36 +319,60 @@ def make_plan(inv, case, blocks, plan):
             and not b["code"]
             and not b.get("cross_page")
         ]
+        manual_rows = [
+            b
+            for b in blocks
+            if b["asset_id"] in x["documents"]
+            and not b["in_references"]
+            and not b["code"]
+        ]
         manual = assignments.pop(x["study_id"], {})
         full = x["source_availability"] == "readable_full_text"
         t = x["design"] if x["design"] in mapping else "unclassified_or_unavailable"
         evidence = {}
-        if manual.get("study_design_type"):
-            require(
-                any(
-                    r["anchor"] == manual.get("anchor")
-                    and quote_in_text(manual.get("quote"), r["text"])
-                    for r in rows
-                ),
-                "unsupported assignment",
-            )
-            t = manual["study_design_type"]
-            evidence = {k: manual[k] for k in ("anchor", "quote")}
-        else:
-            for r in rows:
-                hits = [
-                    (k, re.search(p, r["text"], re.I))
-                    for k, p in SCALES["signals"].items()
-                    if p
-                ]
-                if any(m for k, m in hits):
-                    t, m = next((k, m) for k, m in hits if m)
+        for r in rows:
+            txt = r["text"]
+            for k, pat in _SIGNAL_PATTERNS:
+                m = pat.search(txt)
+                if m:
+                    t = k
                     evidence = dict(anchor=r["anchor"], quote=m[0])
                     break
-            if not evidence and re.search(
-                "propensity score", " ".join(r["text"] for r in rows), re.I
+            if evidence:
+                break
+        if "diagnostic_accuracy" in mapping and t in (
+            "case_control", "cohort", "unclassified_or_unavailable"
+        ):
+            diag_hit = next(
+                ((r, _DIAG_PROMOTE_RE.search(r["text"])) for r in rows if _DIAG_PROMOTE_RE.search(r["text"])),
+                None,
+            )
+            if not diag_hit:
+                idx_r = next((r for r in rows if _DIAG_PAIR_A.search(r["text"])), None)
+                ref_r = next((r for r in rows if _DIAG_PAIR_B.search(r["text"])), None)
+                if idx_r and ref_r:
+                    m_idx = _DIAG_PAIR_A.search(idx_r["text"])
+                    diag_hit = (idx_r, m_idx)
+            if diag_hit:
+                t = "diagnostic_accuracy"
+                evidence = dict(anchor=diag_hit[0]["anchor"], quote=diag_hit[1][0])
+        if not evidence and re.search(
+            "propensity score", " ".join(r["text"] for r in rows), re.I
+        ):
+            t = "non_randomized_intervention"
+        manual_t = manual.get("study_design_type")
+        if manual_t:
+            anchor, quote = manual_evidence(manual)
+            if any(
+                r["anchor"] == anchor and quote_in_text(quote, r["text"])
+                for r in manual_rows
             ):
-                t = "non_randomized_intervention"
+                t = manual_t
+                evidence = dict(anchor=anchor, quote=quote)
+            elif manual_t == "unclassified_or_unavailable" and not full:
+                t, evidence = manual_t, {}
+            elif manual_t != t:
+                require(False, "unsupported assignment")
         name = mapping[t]
         items = scales[name] + [
             p
@@ -380,9 +417,17 @@ def lock(w):
     )
 
 
-def requested_plan(w, src, inv, case, blocks):
+def requested_plan(w, src, inv, case, blocks, acc=None):
+    if acc is None:
+        acc = ErrorAccumulator("plan")
     edited = load(src) if src.exists() else {}
     if "total_raw_candidates" not in edited:
+        for item in arr(edited.get("study_design_assignments")):
+            anchor, quote = manual_evidence(obj(item))
+            if anchor:
+                obj(item)["anchor"] = anchor
+            if quote:
+                obj(item)["quote"] = quote
         return edited
     saved = w / "requested_plan.json"
     prior = load(saved) if saved.exists() else {}
@@ -398,18 +443,37 @@ def requested_plan(w, src, inv, case, blocks):
     changes = {k: v for k, v in edited.items() if v != baseline.get(k)}
     for k in ("total_raw_candidates", "within_batch_dedup_merged_count",
               "corrupt_or_unparseable_count"):
-        require(k not in changes, "derived count cannot be edited: " + k)
+        acc.check(k not in changes, "PLAN_DERIVED_COUNT",
+                  "derived count cannot be edited: " + k, path="$." + k,
+                  fix_hint="删除对派生计数字段的手工修改，由盘点脚本自动计算。")
     if "study_design_assignments" in changes:
         assignments = []
         for item in changes["study_design_assignments"]:
-            sid = item["study_id"]
+            sid = obj(item).get("study_id")
+            if not sid:
+                acc.add("PLAN_ASSIGNMENT_ID", "assignment missing study_id",
+                        path="$.study_design_assignments",
+                        fix_hint="每条人工指派须携带真实 study_id。")
+                continue
             if old.get(sid) != item:
-                require(
-                    item.get("anchor") and item.get("quote"),
+                anchor, quote = manual_evidence(obj(item))
+                design = obj(item).get("study_design_type")
+                if not anchor and not quote and design in (
+                    "unclassified_or_unavailable",
+                    obj(old.get(sid)).get("study_design_type"),
+                ):
+                    continue
+                evidenced = acc.check(
+                    bool(anchor and quote),
+                    "PLAN_ASSIGNMENT_EVIDENCE",
                     "assignment needs anchor and quote",
+                    path="$.study_design_assignments[" + str(sid) + "]",
+                    fix_hint="人工改设计须给出原文 anchor 与逐字 quote。",
                 )
-                keys = ("study_id", "study_design_type", "anchor", "quote")
-                assignments.append({k: item[k] for k in keys})
+                if not evidenced:
+                    continue
+                assignments.append(dict(study_id=sid, study_design_type=design,
+                                        anchor=anchor, quote=quote))
             elif sid in manual:
                 assignments.append(manual[sid])
         changes["study_design_assignments"] = assignments
@@ -422,10 +486,38 @@ def main():
     inv = inventory(w)
     src = a.plan or w / "appraisal_plan.json"
     case = load(inv["case"])
-    blocks = lines(w / "corpus_chunks.jsonl")
-    plan = requested_plan(w, src, inv, case, blocks)
-    out = make_plan(inv, case, blocks, plan)
-    schema_check(out, "appraisal_plan")
+    blocks = lines(w / "corpus_chunks.json")
+    acc = ErrorAccumulator("plan")
+    plan = requested_plan(w, src, inv, case, blocks, acc)
+    out = None
+    if not acc.has_errors:
+        try:
+            out = make_plan(inv, case, blocks, plan)
+        except (ValueError, KeyError, TypeError, re.error) as e:
+            acc.add("PLAN_INVALID", str(e)[:300], path="$.appraisal_plan",
+                    fix_hint=(
+                        "仅在人工改判某研究设计时填写 study_design_assignments"
+                        "（须附非参考区 anchor 与 quote），保持自动检测则留空 []。"
+                        if "unsupported assignment" in str(e)
+                        else "按报错修正计划：锁不可关闭、量表须覆盖四维、信号正则须合法。"
+                    ))
+    if out is not None:
+        for err in validate_against_contract(
+            out, load(ROOT / "schemas" / "appraisal_plan.schema.json")
+        ):
+            acc.add("PLAN_SCHEMA", str(err), path="$.appraisal_plan",
+                    fix_hint="按 schemas/appraisal_plan.schema.json 修正字段。")
+    if acc.has_errors:
+        write(
+            w / "plan_errors.json",
+            dict(
+                blocking_issues=acc.blocking_issues(),
+                error_details=acc.errors,
+                fix_hints=acc.fix_hints(),
+            ),
+        )
+        print(acc.to_bounded_text(3200), file=sys.stderr)
+        sys.exit(2)
     write(w / "requested_plan.json", plan)
     write(w / "appraisal_plan.json", out)
     write(w / "rules_lock.json", lock(w))

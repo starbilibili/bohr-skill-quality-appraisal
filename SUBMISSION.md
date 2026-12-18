@@ -11,16 +11,21 @@
 
 ## 好作品
 
-在包根运行以下命令。
+在包根运行以下命令，全部自包含、可离线复跑。
 
 ```sh
 python3 -B examples/run_minimal_demo.py
+python3 -B examples/run_minimal_demo.py --keep-out /tmp/quality_demo
 python3 -B scripts/self_check.py --stdlib-only
+python3 -B scripts/self_check.py --stdlib-only --strict-github
 ```
 
-需要 Python 3.9 或以上，支持离线执行。
-完整六步命令见 README.md，Agent 调用顺序见 SKILL.md。
-最小演练从独立临时目录读取合成材料，结束后自动清理。
+需要 Python 3.9 或以上。--strict-github 额外联网校验发布地址。
+examples/minimal_case 提供合成工单、全文、摘要与故障清单。
+run_minimal_demo.py 默认在临时目录演练并自动清理；
+--keep-out 保留 input/work/output 三目录供逐文件核对。
+examples/sample_outputs/expected_report_excerpt.md 示意报告形态。
+完整命令见 README.md，Agent 单入口调用顺序见 SKILL.md。
 
 - 工单和原始候选分开处理，先保存哈希，再按标识归并。
 - 按研究设计匹配简化量表，允许工单覆盖规则和增加检查点。
@@ -38,14 +43,15 @@ python3 -B scripts/self_check.py --stdlib-only
 
 本地合成验证，不代表官方测试集得分。
 
-self_check.py 在默认与纯标准库模式均通过八项门禁。
+self_check.py 在默认与纯标准库模式均通过八项门禁，
+并校验包合规、预算与 harness_core 完整性。
+最小演练在同一批合成材料上双模式复跑：
 六条候选归并为四篇，排除一篇，纳入三篇。
-两篇有全文，一篇仅摘要，因此签发 partial。
+两篇有全文，一篇仅摘要，因此诚实签发 partial。
 十七项判定的独立复跑指纹一致，还原哈希匹配率 100%。
 
-包外 local_tests/eval_comparison.py 使用同一批材料和固定的人工编写判定键。
-基线按关键词生成摘要，未设逐项量表，未报告时默认低风险。
-以下分母按需要交付的可核验记录计算，基线缺少对应记录时记零。
+对照固定关键词摘要基线（无逐项量表、未报告默认低风险），
+按需要交付的可核验记录计算，基线缺少对应记录时记零。
 
 |指标|关键词摘要|本工具|
 |---|---:|---:|
@@ -56,7 +62,7 @@ self_check.py 在默认与纯标准库模式均通过八项门禁。
 |四重守恒与独立复算均通过|0/1|1/1|
 |需人工逐项复核|17|9|
 
-复核队列减少 8 项，降幅 47.06%。
+复核队列减少 8 项，降幅 47.06%，为同一合成批次的离线估算。
 该估算把有据正向项和规则明确不适用项移出首轮队列。
 未进行真人计时或双盲评者一致性研究。
 复杂版面、同义表达和多终点统计仍需人工核对。

@@ -1,5 +1,6 @@
 """Read-only input probes. No shell, arbitrary programs or write flags."""
 
+import argparse, subprocess
 from common import *
 
 
