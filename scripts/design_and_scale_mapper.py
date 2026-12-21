@@ -6,6 +6,8 @@ from common import ErrorAccumulator
 AUTHOR_YEAR_STOPWORDS = set(TAX["stopwords"])
 DOI = r"10\.\d{4,9}/[-._;()/:a-z0-9]+"
 _SIGNAL_PATTERNS = [(k, re.compile(p, re.I)) for k, p in SCALES["signals"].items() if p]
+_METHOD_BLOCK_RE = re.compile(r":(?:Methods|Study[_ ]?Design|Design|Materials|Patients|Participants|Title|Abstract):", re.I)
+_BG_BLOCK_RE = re.compile(r":(?:Introduction|Background|Discussion|Related[_ ]?Work):", re.I)
 _DIAG_PROMOTE_RE = re.compile(r"QUADAS-?2|diagnostic accuracy|诊断准确[性度]", re.I)
 _DIAG_PAIR_A = re.compile(r"index test|待评价试验", re.I)
 _DIAG_PAIR_B = re.compile(r"reference standard|金标准", re.I)
@@ -330,7 +332,12 @@ def make_plan(inv, case, blocks, plan):
         full = x["source_availability"] == "readable_full_text"
         t = x["design"] if x["design"] in mapping else "unclassified_or_unavailable"
         evidence = {}
-        for r in rows:
+        ordered_rows = (
+            [r for r in rows if re.match(r"(?im)^(?:Design|Study Design)\s*[:：]", r["text"]) or _METHOD_BLOCK_RE.search(r["anchor"])]
+            + [r for r in rows if not (re.match(r"(?im)^(?:Design|Study Design)\s*[:：]", r["text"]) or _METHOD_BLOCK_RE.search(r["anchor"]) or _BG_BLOCK_RE.search(r["anchor"]))]
+            + [r for r in rows if _BG_BLOCK_RE.search(r["anchor"])]
+        )
+        for r in ordered_rows:
             txt = r["text"]
             for k, pat in _SIGNAL_PATTERNS:
                 m = pat.search(txt)

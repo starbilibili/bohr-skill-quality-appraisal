@@ -850,6 +850,12 @@ def public_inventory(inv):
     }
 
 
+_CONTROL_DIRS = frozenset({
+    ".git", "__pycache__", ".pytest_cache", "node_modules", ".venv",
+    "_index", "work", "output", "artifacts",
+})
+
+
 def walk(i):
     stack = [i]
     while stack:
@@ -866,6 +872,8 @@ def walk(i):
             if e.is_symlink():
                 yield p, "skipped_symlink"
             elif e.is_dir(follow_symlinks=False):
+                if e.name in _CONTROL_DIRS:
+                    continue
                 stack.append(p)
             else:
                 yield (

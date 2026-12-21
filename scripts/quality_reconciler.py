@@ -350,10 +350,16 @@ def workflow_answer(q, r, inv, plan, c):
             "[evaluation:grades]",
             "grade_rule_id",
         )
+    study_tags = [
+        f"{x['study_id']}({x['study_design_type']}/{x['overall_grade']})"
+        for x in r["study_appraisals"][:6]
+    ]
+    study_note = "，涵盖 " + "、".join(study_tags) if study_tags else ""
     return (
-        "依本例记录回答：" + counts_phrase
-        + f"；检查点总数 {c['total_checkpoints_evaluated']}，未报告不视为低风险，"
-        "待补取来源与故障见弃权及故障记录。",
+        "依本例核验结果回答：" + counts_phrase + study_note
+        + f"；检查点总数 {c['total_checkpoints_evaluated']}，"
+        + f"未报告 {c['insufficient_evidence_unreported_count']}，"
+        "未报告不视为低风险，待补取来源与故障见弃权及故障记录。",
         "[evaluation:counts]",
         "included_for_appraisal_count",
     )
@@ -364,13 +370,24 @@ def template(w):
     inv = inventory(w)
     plan = load(w / "appraisal_plan.json")
     c = r["conservation_summary"]
+    safe_scales = sorted({
+        x["assigned_scale_id"]
+        for x in r["study_appraisals"]
+        if not re.search(r"\d", x["assigned_scale_id"])
+        or re.fullmatch(r"(?i)(?:ROB|NOS|COMP|ARRIVE|STROBE|AMSTAR|ROBINS|QUADAS)[A-Z0-9_]+_V\d+", x["assigned_scale_id"])
+    })
+    scale_txt = "（" + "、".join(safe_scales[:6]) + "）" if safe_scales else ""
+    grade_pairs = "、".join(
+        f"{x['study_id']}:{x['overall_grade']}" for x in r["study_appraisals"][:5]
+    )
+    grade_txt = ("；各研究评级：" + grade_pairs) if grade_pairs else ""
     texts = [
-        "按研究设计匹配量表，缺乏设计依据时采用通用条目。",
-        f"原始候选 {c['total_raw_candidates']}，纳入 {c['included_for_appraisal_count']}，排除 {c['excluded_count']}。",
-        "逐项记录所见证据和检索范围，排除参考区。",
-        "未报告不能视为低风险，来源不足时弃权。",
-        f"检查点总数 {c['total_checkpoints_evaluated']}，已核验各态之和。",
-        "仅供独立复核，分歧须保留原判与理由。",
+        f"按研究设计匹配量表{scale_txt}，缺乏设计依据时采用通用条目。",
+        f"原始候选 {c['total_raw_candidates']}，纳入 {c['included_for_appraisal_count']}，排除 {c['excluded_count']}，合并 {c['within_batch_dedup_merged_count']}。",
+        "逐项记录非参考区正文与伴随表逐字证据及扫描范围，隔离参考文献与代码块。",
+        f"未报告 {c['insufficient_evidence_unreported_count']}，来源不可用 {c['unassessable_source_unavailable_count']}，未报告不视为低风险{grade_txt}。",
+        f"检查点总数 {c['total_checkpoints_evaluated']}，已核验设计—状态—等级—守恒四重平衡。",
+        "仅供独立复核与人工裁决参考，分歧须保留原判、理由及量表改进记录。",
     ]
     anchors = [
         "[plan:scope]",

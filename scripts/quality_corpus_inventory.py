@@ -46,7 +46,7 @@ ARTICLE_SECTION = re.compile(
     rf"^(?:\d+(?:\.\d+)*[.)]?|[IVX]+\.)?\s*(?:{STUDY_SECTION})\b", re.I
 )
 DOCS = ".md .markdown .txt .tex .pdf .html .htm .docx".split()
-FEEDS = ".json .jsonl .ndjson .bib .ris .csv .tsv .sqlite .db .xlsx".split()
+FEEDS = ".json .jsonl .ndjson .bib .ris .nbib .xml .csv .tsv .sqlite .db .xlsx".split()
 KEYS = "candidates papers records articles items entries studies".split()
 
 # Empty user password only, PDF Standard Security revisions 2 and 3.
@@ -717,6 +717,102 @@ def ris_entries(text):
             rec.setdefault(last, []).append(m[2])
 
 
+def nbib_entries(text):
+    rec = {}
+    last = ""
+    for line in text.splitlines() + [""]:
+        if not line.strip():
+            if rec:
+                yield rec
+                rec = {}
+                last = ""
+            continue
+        m = re.match(r"^([A-Z]{2,4})\s*-\s*(.*)", line)
+        if m:
+            tag, val = m[1].strip(), m[2].strip()
+            last = tag
+            if tag == "TI":
+                rec["title"] = (rec.get("title", "") + " " + val).strip()
+            elif tag == "AB":
+                rec["abstract"] = (rec.get("abstract", "") + " " + val).strip()
+            elif tag in ("AU", "FAU"):
+                rec.setdefault("author", []).append(val)
+            elif tag == "DP":
+                rec.setdefault("year", val)
+            elif tag == "PMID":
+                rec["pmid"] = val
+            elif tag == "PMC":
+                rec["pmcid"] = val
+            elif tag in ("JT", "TA"):
+                rec.setdefault("journal", val)
+            elif tag == "PT":
+                rec.setdefault("publication_types", []).append(val)
+                if not rec.get("design") and re.search(r"randomized controlled trial|meta-analysis|systematic review|cohort|case-control", val, re.I):
+                    rec["design"] = val
+            elif tag == "AID":
+                dm = re.search(r"(10\.\d{4,9}/[^\s]+)\s*\[doi\]", val, re.I)
+                if dm:
+                    rec["doi"] = dm[1].rstrip(".;")
+        elif last and line[:6].strip() == "" and line.strip():
+            val = line.strip()
+            if last == "TI":
+                rec["title"] = (rec.get("title", "") + " " + val).strip()
+            elif last == "AB":
+                rec["abstract"] = (rec.get("abstract", "") + " " + val).strip()
+
+
+def pubmed_xml_entries(text):
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(text.lstrip("\ufeff \t\r\n"))
+    for node in root.iter():
+        node.tag = node.tag.split("}")[-1]
+
+    def _txt(node, *paths):
+        for path in paths:
+            el = node.find(path)
+            if el is not None:
+                val = "".join(el.itertext()).strip()
+                if val:
+                    return val
+        return ""
+
+    articles = root.findall(".//PubmedArticle")
+    if not articles:
+        articles = root.findall(".//Article") or root.findall(".//record")
+    for art in articles:
+        title = _txt(art, ".//ArticleTitle", ".//title")
+        abs_parts = ["".join(n.itertext()).strip() for n in art.findall(".//AbstractText")]
+        if not abs_parts:
+            abs_parts = ["".join(n.itertext()).strip() for n in art.findall(".//abstract")]
+        abstract = " ".join(p for p in abs_parts if p)
+        pmid = _txt(art, ".//PMID", ".//pmid")
+        doi = ""
+        for aid in art.findall(".//ArticleId") + art.findall(".//ELocationID"):
+            if (aid.get("IdType") or aid.get("EIdType") or "").lower() == "doi":
+                doi = "".join(aid.itertext()).strip()
+                break
+        if not doi:
+            doi = _txt(art, ".//doi")
+        yr = ""
+        for ytag in (".//PubDate/Year", ".//JournalIssue/PubDate/MedlineDate", ".//year"):
+            yn = art.find(ytag)
+            if yn is not None and "".join(yn.itertext()).strip():
+                ym = re.search(r"(?:19|20)\d{2}", "".join(yn.itertext()))
+                if ym:
+                    yr = ym[0]
+                    break
+        authors = []
+        for au in art.findall(".//Author"):
+            ln = _txt(au, "LastName")
+            fn = _txt(au, "ForeName")
+            if ln:
+                authors.append(f"{ln}, {fn}".strip(", "))
+        pts = ["".join(pt.itertext()).strip() for pt in art.findall(".//PublicationType") if "".join(pt.itertext()).strip()]
+        rec = {k: v for k, v in dict(title=title, abstract=abstract, pmid=pmid, doi=doi, year=yr, author=authors, publication_types=pts).items() if v}
+        if rec:
+            yield rec
+
+
 def xlsx(path):
     import datetime, zipfile
     import xml.etree.ElementTree as ET
@@ -796,32 +892,6 @@ def policy_text(stem, text):
             r"#+\s*(?:(?:quality|appraisal|assessment|risk of bias)\s+)*(?:rubric|checklist|"
             r"rating scale|scoring rules|评价量表|评价清单|评分规则)\s*$)", text
         ))
-
-
-def walk(i):
-    stack = [i]
-    while stack:
-        d = stack.pop()
-        try:
-            mode = d.stat().st_mode
-            require(mode & 0o444 and mode & 0o111, "directory")
-            entries = sorted(os.scandir(d), key=lambda x: x.name)
-        except (OSError, ValueError):
-            yield d, "directory_unreadable"
-            continue
-        for e in entries:
-            p = Path(e.path)
-            if e.is_symlink():
-                yield p, "skipped_symlink"
-            elif e.is_dir(follow_symlinks=False):
-                stack.append(p)
-            else:
-                yield (
-                    p,
-                    ""
-                    if e.is_file() and e.stat().st_mode & 0o444
-                    else "file_unreadable",
-                )
 
 
 def chunks(a, pages, ext):
@@ -1224,9 +1294,22 @@ def build(a):
             record(None, loc)
 
     paths = list(walk(i))
+    for mk in ("materials_dir", "corpus_dir", "documents_dir", "source_root"):
+        mval = case.get(mk)
+        if isinstance(mval, str) and mval.strip():
+            cand = Path(mval.strip())
+            if not cand.is_absolute():
+                cand = (i / cand)
+            try:
+                cand_res = cand.resolve()
+                if cand_res.is_dir() and not cand_res.is_relative_to(i) and not cand_res.is_relative_to(w) and not cand_res.is_relative_to(o):
+                    if cand_res.is_relative_to(i.parent):
+                        paths.extend(walk(cand_res))
+            except OSError:
+                pass
     for j, (p, err) in enumerate(paths, 1):
         aid = f"A{j:04d}"
-        rel = str(p.relative_to(i))
+        rel = str(p.relative_to(i)) if p.is_relative_to(i) else str(p.relative_to(i.parent))
         ext = p.suffix.lower()
         info = dict(
             asset_id=aid,
@@ -1399,11 +1482,17 @@ def build(a):
                     else:
                         tables.append(dict(asset_id=aid, name=str(n), rows=t))
                         info["role"] = "companion_data_table"
-            elif ext in (".bib", ".ris"):
-                for k, r in enumerate(
-                    bib_entries(text, []) if ext == ".bib" else ris_entries(text)
-                ):
-                    record(r if ext == ".bib" or r.get("TY") else None, str(k))
+            elif ext in (".bib", ".ris", ".nbib", ".xml"):
+                if ext == ".bib":
+                    entries = bib_entries(text, [])
+                elif ext == ".ris":
+                    entries = ris_entries(text)
+                elif ext == ".nbib":
+                    entries = nbib_entries(text)
+                else:
+                    entries = pubmed_xml_entries(text)
+                for k, r in enumerate(entries):
+                    record(r if ext != ".ris" or r.get("TY") else None, str(k))
                 if before == len(raw) and not re.search(r"@string", text, re.I):
                     record(None, rel)
             elif ext == ".json":

@@ -90,8 +90,17 @@ def resolve_context(args):
     work.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
     case_raw = getattr(args, "case", None)
-    case_path = Path(case_raw).resolve() if isinstance(case_raw, str) and case_raw else input_dir / "case.json"
     task_raw = getattr(args, "task", None)
+    if not (isinstance(case_raw, str) and case_raw) and not (input_dir / "case.json").is_file() and input_dir.is_dir():
+        children = [d for d in sorted(input_dir.iterdir()) if d.is_dir() and not d.is_symlink() and (d / "case.json").is_file()]
+        if len(children) == 1:
+            input_dir = children[0]
+        else:
+            for anc in (input_dir.parent, input_dir.parent.parent):
+                if anc != anc.parent and anc not in (work, output_dir) and (anc / "case.json").is_file():
+                    input_dir = anc
+                    break
+    case_path = Path(case_raw).resolve() if isinstance(case_raw, str) and case_raw else input_dir / "case.json"
     task_path = Path(task_raw).resolve() if isinstance(task_raw, str) and task_raw else input_dir / "task.md"
     return dict(
         work=work, input=input_dir, output=output_dir, manager=mgr,
@@ -194,9 +203,11 @@ def cmd_bootstrap(ctx, args):
         v = load_inventory(ctx)
         assets = [dict(asset_id=x["asset_id"], path=x["relpath"]) for x in v["assets"]]
     else:
+        from common import _CONTROL_DIRS
         assets = [
             dict(asset_id=f"A{i:03d}", path=str(p.relative_to(ctx["input"])))
-            for i, p in enumerate(sorted(ctx["input"].rglob("*")), 1) if p.is_file()
+            for i, p in enumerate(sorted(ctx["input"].rglob("*")), 1)
+            if p.is_file() and not (set(p.relative_to(ctx["input"]).parts[:-1]) & _CONTROL_DIRS)
         ][:200]
     next_cmd = entry_cmd("inventory")
     result = bootstrap_outputs(
@@ -246,12 +257,14 @@ def cmd_inspect(ctx, args):
     cap = max(200, min(HARD_MAX_CHARS, args.max_chars))
     if getattr(args, "task", None) is True or getattr(args, "case", None) is True or getattr(args, "skeleton_hints", False):
         parts = []
+        n_sel = sum(bool(x) for x in (getattr(args, "task", None) is True, getattr(args, "case", None) is True, getattr(args, "skeleton_hints", False)))
+        share = cap if n_sel <= 1 else max(900, cap // n_sel)
         if getattr(args, "task", None) is True:
             t = ctx["task_path"].read_text("utf-8") if ctx["task_path"].is_file() else ""
-            parts.append("=== task.md ===\n" + t[: min(1600, cap // 2)])
+            parts.append("=== task.md ===\n" + t[:share])
         if getattr(args, "case", None) is True:
             c = load_case(ctx)
-            parts.append("=== case.json ===\n" + json.dumps(c, ensure_ascii=False, indent=2)[: min(1600, cap // 2)])
+            parts.append("=== case.json ===\n" + json.dumps(c, ensure_ascii=False, indent=2)[:share])
         if getattr(args, "skeleton_hints", False):
             hp = ctx["work"] / "skeleton_hints.json"
             h = load(hp) if hp.is_file() else {}
@@ -266,7 +279,7 @@ def cmd_inspect(ctx, args):
                 anchor_grounding_rule=h.get("anchor_grounding_rule"),
                 workflow_prefill_note=h.get("workflow_prefill_note"),
             )
-            parts.append("=== skeleton_hints ===\n" + json.dumps(compact_h, ensure_ascii=False, indent=2))
+            parts.append("=== skeleton_hints ===\n" + json.dumps(compact_h, ensure_ascii=False, indent=2)[:share])
         return emit(truncate_text_bounded("\n".join(parts), cap), ctx, "inspect")
     if args.state:
         st = ctx["manager"].load() if ctx["manager"].exists() else {"status": "uninitialized"}
@@ -594,8 +607,19 @@ def _status_snapshot(ctx):
         result_compacted=(out_dir / "_index" / "result_full.json").is_file(),
         jsonl_files=jsonl_files,
         repro_present=repro_p.is_file(),
+        studies_summary=[
+            dict(
+                study_id=s.get("study_id"),
+                design=s.get("study_design_type"),
+                scale=s.get("assigned_scale_id"),
+                grade=s.get("overall_grade"),
+                availability=s.get("source_availability"),
+                drivers=(s.get("grade_justification") or {}).get("drivers", [])[:3],
+            )
+            for s in (res.get("study_appraisals") or [])[:10]
+        ],
         brief_tokens=_tok(brief_txt) if brief_txt else 0,
-        brief_preview=brief_txt[:1400],
+        brief_preview=brief_txt[:1200],
     )
 
 

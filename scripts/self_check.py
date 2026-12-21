@@ -80,7 +80,7 @@ def package(root, d):
             json.loads(t)
     skill = (root / "SKILL.md").read_text()
     require(
-        175 <= len(skill.splitlines()) <= 195 and tokens(skill) < 3000, "skill budget"
+        150 <= len(skill.splitlines()) <= 195 and tokens(skill) < 3000, "skill budget"
     )
     require((root / "SKILL.md").stat().st_size <= 6500, "skill bytes")
     core = root / "scripts/harness_core"

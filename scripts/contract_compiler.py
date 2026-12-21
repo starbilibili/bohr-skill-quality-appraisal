@@ -266,10 +266,10 @@ def batch(a):
 
 
 RESULT_TRIGGER_BYTES = 72000
-RESULT_TARGET_BYTES = 66000
+RESULT_TARGET_BYTES = 69500
 INDEX_RESULT_FULL = "_index/result_full.json"
 
-_REDUNDANT_STUDY_KEYS = (
+_CACHE_STUDY_KEYS = (
     "abstract",
     "arxiv_base_id",
     "citations",
@@ -278,11 +278,13 @@ _REDUNDANT_STUDY_KEYS = (
     "doi_norm",
     "pmcid_norm",
     "pmid_norm",
-    "published_year",
-    "screening_rationale",
     "sources",
     "surnames",
     "title_norm",
+)
+_REDUNDANT_STUDY_KEYS = _CACHE_STUDY_KEYS + (
+    "published_year",
+    "screening_rationale",
 )
 _GRADE_RANK = {
     "high_risk_low_quality": 0,
@@ -314,6 +316,18 @@ def _clip_str(text, max_len):
     if len(s) <= max_len:
         return s
     return s[: max(1, max_len - 1)].rstrip() + "…"
+
+
+def _clip_verbatim(text, max_len):
+    s = as_str(text)
+    if len(s) <= max_len:
+        return s
+    cut = s[:max_len].rstrip()
+    if len(cut) > max_len // 2 and " " in cut:
+        sp = cut.rsplit(" ", 1)[0]
+        if len(sp) >= max_len // 2:
+            cut = sp
+    return cut
 
 
 def _schema_min_items(schema, key):
@@ -455,8 +469,8 @@ def _slim_checkpoint_item(p, level, cp_req):
     if not isinstance(p, dict):
         return p
     out = dict(p)
-    if level >= 1:
-        for rk in ("study_id", "checkpoint_prompt", "design_specific"):
+    if level >= 0:
+        for rk in ("study_id", "design_specific"):
             if rk not in cp_req:
                 out.pop(rk, None)
         if not out.get("uncertainty_flags") and "uncertainty_flags" not in cp_req:
@@ -465,23 +479,30 @@ def _slim_checkpoint_item(p, level, cp_req):
             out.pop("overlaid_by_review", None)
         if out.get("numeric_check_status") == "not_requested" and "numeric_check_status" not in cp_req:
             out.pop("numeric_check_status", None)
+        if isinstance(out.get("scanned_sections_anchor"), list) and not out["scanned_sections_anchor"] and "scanned_sections_anchor" not in cp_req:
+            out.pop("scanned_sections_anchor", None)
+    if level >= 1:
+        if "checkpoint_prompt" not in cp_req:
+            out.pop("checkpoint_prompt", None)
         if isinstance(out.get("scanned_sections_anchor"), list):
             out["scanned_sections_anchor"] = out["scanned_sections_anchor"][:2]
             if not out["scanned_sections_anchor"] and "scanned_sections_anchor" not in cp_req:
                 out.pop("scanned_sections_anchor", None)
-        if isinstance(out.get("evidence_quote"), str):
-            out["evidence_quote"] = _clip_str(out["evidence_quote"], 120 if level == 1 else (72 if level == 2 else 36))
+        if isinstance(out.get("evidence_quote"), str) and level >= 2:
+            out["evidence_quote"] = _clip_verbatim(out["evidence_quote"], 120 if level == 2 else 64)
             if not out["evidence_quote"] and "evidence_quote" not in cp_req:
                 out.pop("evidence_quote", None)
+        elif isinstance(out.get("evidence_quote"), str) and len(out["evidence_quote"]) > 220:
+            out["evidence_quote"] = _clip_verbatim(out["evidence_quote"], 220)
         if isinstance(out.get("rationale"), str):
-            out["rationale"] = _clip_str(out["rationale"], 80 if level == 1 else (52 if level == 2 else 28))
+            out["rationale"] = _clip_str(out["rationale"], 96 if level == 1 else (56 if level == 2 else 32))
     if level >= 2:
         if "scanned_sections_anchor" in out and "scanned_sections_anchor" not in cp_req:
             out.pop("scanned_sections_anchor", None)
         elif "scanned_sections_anchor" in out:
             out["scanned_sections_anchor"] = out["scanned_sections_anchor"][:1]
     if level >= 3:
-        for k in ("evidence_quote", "rationale", "uncertainty_flags", "numeric_check_status"):
+        for k in ("rationale", "uncertainty_flags", "numeric_check_status"):
             if k not in cp_req:
                 out.pop(k, None)
     return out
@@ -491,6 +512,29 @@ def _slim_study_item(s, level, s_req, cp_req):
     if not isinstance(s, dict):
         return s
     out = dict(s)
+    if level == 0:
+        for rk in _CACHE_STUDY_KEYS:
+            if rk not in s_req:
+                out.pop(rk, None)
+        for empty_k in ("flags", "missing_metadata_fields"):
+            if not arr(out.get(empty_k)) and empty_k not in s_req:
+                out.pop(empty_k, None)
+        if isinstance(out.get("grade_justification"), dict):
+            gj = out["grade_justification"]
+            slim_gj = {
+                k: gj[k]
+                for k in ("grade", "grade_rule_id", "applicable", "counts", "critical", "drivers")
+                if k in gj
+            }
+            if isinstance(gj.get("dimensions"), dict):
+                slim_gj["dimensions"] = {
+                    dk: (obj(dv).get("grade", dv) if isinstance(dv, dict) else dv)
+                    for dk, dv in gj["dimensions"].items()
+                }
+            out["grade_justification"] = slim_gj
+        if isinstance(out.get("checkpoints"), list):
+            out["checkpoints"] = [_slim_checkpoint_item(p, 0, cp_req) for p in out["checkpoints"]]
+        return out
     if level >= 1:
         for rk in _REDUNDANT_STUDY_KEYS:
             if rk not in s_req:
@@ -503,19 +547,26 @@ def _slim_study_item(s, level, s_req, cp_req):
         if isinstance(out.get("design_evidence"), dict):
             de = dict(out["design_evidence"])
             if isinstance(de.get("quote"), str):
-                de["quote"] = _clip_str(de["quote"], 64)
+                de["quote"] = _clip_verbatim(de["quote"], 64)
             out["design_evidence"] = de
         if isinstance(out.get("grade_justification"), dict):
             gj = out["grade_justification"]
-            out["grade_justification"] = {
+            slim_gj = {
                 k: gj[k]
                 for k in ("grade", "grade_rule_id", "applicable", "counts", "critical", "drivers")
                 if k in gj
             }
+            if isinstance(gj.get("dimensions"), dict):
+                slim_gj["dimensions"] = {
+                    dk: (obj(dv).get("grade", dv) if isinstance(dv, dict) else dv)
+                    for dk, dv in gj["dimensions"].items()
+                }
+            out["grade_justification"] = slim_gj
         if isinstance(out.get("numeric_check"), dict):
             nc = dict(out["numeric_check"])
+            has_conf = nc.get("status") == "conflict" or bool(arr(nc.get("conflicts")))
             if isinstance(nc.get("measurements"), list):
-                nc["measurements"] = nc["measurements"][: (4 if level == 1 else 0)]
+                nc["measurements"] = nc["measurements"][: (2 if (level == 1 and has_conf) else 0)]
             if isinstance(nc.get("conflicts"), list):
                 nc["conflicts"] = nc["conflicts"][: (6 if level == 1 else 2)]
             out["numeric_check"] = nc
@@ -576,7 +627,7 @@ def _slim_scale_item(x):
     if isinstance(out.get("design_evidence"), dict):
         de = dict(out["design_evidence"])
         if isinstance(de.get("quote"), str):
-            de["quote"] = _clip_str(de["quote"], 48)
+            de["quote"] = _clip_verbatim(de["quote"], 48)
         out["design_evidence"] = de
     return out
 
@@ -591,9 +642,11 @@ def _slim_source_item(s, req):
 
 def compact_result(full_result, schema, *, trigger_bytes=RESULT_TRIGGER_BYTES, target_bytes=RESULT_TARGET_BYTES):
     """Tier-0 lossless bypass <= 72 KB; Tier-1+ stratified anomaly/high-RoB-first fidelity compaction."""
-    worst_full = _worst_bytes(full_result, schema)
-    if worst_full <= trigger_bytes and _serialized_bytes(full_result) <= trigger_bytes:
+    raw_bytes = _serialized_bytes(full_result)
+    down_bytes = _serialized_bytes(downgrade(full_result, schema, []))
+    if raw_bytes <= trigger_bytes and down_bytes <= trigger_bytes:
         return full_result, False
+    worst_full = max(raw_bytes, down_bytes)
 
     cur = _jcopy(full_result)
     non_empty_arrays = {
@@ -632,7 +685,10 @@ def compact_result(full_result, schema, *, trigger_bytes=RESULT_TRIGGER_BYTES, t
         return _safe_apply(base, nxt)
 
     def under_budget():
-        return _worst_bytes(cur, schema) <= target_bytes
+        return (
+            _serialized_bytes(cur) <= target_bytes
+            and _serialized_bytes(downgrade(cur, schema, [])) <= target_bytes
+        )
 
     studies_orig = arr(full_result.get("study_appraisals"))
     prioritized_studies = _stratified_top_k(
@@ -684,8 +740,8 @@ def compact_result(full_result, schema, *, trigger_bytes=RESULT_TRIGGER_BYTES, t
     if under_budget():
         return cur, True
 
-    # Stage 2: Level 1 & Level 2 slim on all study_appraisals (prioritized order)
-    for lvl in (1, 2):
+    # Stage 2: Level 0 (lossless cache strip), Level 1, Level 2 slim on all study_appraisals
+    for lvl in (0, 1, 2):
         if isinstance(cur.get("study_appraisals"), list):
             cur, _ = _apply_key(
                 cur,
@@ -857,7 +913,11 @@ def compact_result(full_result, schema, *, trigger_bytes=RESULT_TRIGGER_BYTES, t
     elif not under_budget() and isinstance(cur.get("uncertainty"), str) and len(cur["uncertainty"]) > 1000:
         cur, _ = _apply_key(cur, "uncertainty", lambda s: _clip_str(s, 800))
 
-    require(_worst_bytes(cur, schema) <= trigger_bytes and _serialized_bytes(cur) <= trigger_bytes, "compacted result exceeds 72000 B")
+    require(
+        _serialized_bytes(cur) <= trigger_bytes
+        and _serialized_bytes(downgrade(cur, schema, [])) <= trigger_bytes,
+        "compacted result exceeds 72000 B",
+    )
     return cur, True
 
 

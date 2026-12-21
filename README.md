@@ -1,51 +1,32 @@
 # 文献研究质量评价 1.0
 
-在包根运行 `python3 -B examples/run_minimal_demo.py`。无需网络、安装或外部服务。
-加 `--keep-out [DIR]` 可保留演练输出目录，默认自动清理。
-支持 Python 3.9+，Linux 文件权限语义。自检用 `python3 -B scripts/self_check.py --stdlib-only`。
-默认 PDF 模式可尝试已安装的本地提取器。加 --stdlib-only 限定标准库。无 OCR。
+在包根运行 `python3 -B examples/run_minimal_demo.py`。无需网络、安装或外部服务，加 `--keep-out [DIR]` 可保留演练目录。支持 Python 3.9+（Linux 权限语义），纯标准库自检：`python3 -B scripts/self_check.py --stdlib-only`。默认 PDF 模式可尝试本地已安装提取器，加 `--stdlib-only` 强制纯标准库（无 OCR）。
 
 ## 对实际输入执行
 
-先设置 S 为本包根，I 为只读材料目录，W 为空工作目录，O 为独立输出目录。
-I 下放 case.json 与 task.md。命令从本包根运行，统一走单入口 skill_runner.py。
+设 `S` 为本包根、`I` 为只读输入目录（含 `case.json` 与 `task.md`，支持 nested `materials_dir`）、`W` 为空工作目录、`O` 为独立输出目录。统一通过单入口 `skill_runner.py` 执行：
 
 ```sh
-S=$(pwd -P)
-I=/input
-mkdir -p /app/work
-W=$(mktemp -d /app/work/quality.XXXXXXXX)
-chmod 755 "$W"
-O=/app/output
+export PYTHONDONTWRITEBYTECODE=1
 R="python3 -B $S/scripts/skill_runner.py"
-$R bootstrap --input "$I" --case "$I/case.json" --work "$W" --output "$O"
-$R inventory --work "$W" --input "$I" --case "$I/case.json" --output "$O"
+$R bootstrap --input "$I" --work "$W" --output "$O"
+$R inventory --work "$W"
 $R plan --work "$W" --emit-skeleton
-# 按工单核读并补全 W 中的 appraisal_plan.json 后锁定
+$R inspect --work "$W" --task --case --skeleton-hints --max-chars 3200
+# 按需用 $R inspect --doc A0001 / --tables / --search 词 核读原文后再锁计划
 $R plan --work "$W" --plan "$W/appraisal_plan.json"
-$R execute --work "$W"
-# 按工单核读并补全 W 中的 quality_eval_payload.json，尤其未知工作流答案
-$R reconcile --work "$W" --payload "$W/quality_eval_payload.json"
-$R compile --work "$W" --case "$I/case.json" --output "$O"
-$R audit --work "$W" --case "$I/case.json" --output "$O"
+$R run-auto --work "$W" --input "$I" --output "$O" --resume-from execute
+$R status --work "$W"
 ```
 
-中断后用 `$R run-auto --work "$W" --resume-from 步骤` 续跑至 audit；`$R status --work "$W"` 查进度。
-复核阶段用 `$R inspect --work "$W" --search 关键词`（单页上限 3200 字符，--offset/--limit 分页）。
-`$R probe --work "$W" -- wc -l "$I/task.md"` 留存只读命令证据。
-原有分脚本 CLI（quality_corpus_inventory.py 等）保持兼容，参数不变。
-自定义规则、复核覆盖和六态阈值见 resources 与 config。两个 YAML 均采用 JSON 子集，直接由标准库读取。
-目录按原件哈希锁定。使用新目录重跑。若仅修复摘要，可直接重跑末步。
+- **单步与人工复核**：可按 `execute -> reconcile -> compile -> audit` 分步执行；如需改判设计，更新 `$W/appraisal_plan.json` 的 `study_design_assignments` 后重跑 `plan --plan`；如需纠偏检查点，写 `$W/review_overlay.json` 并运行 `execute --review-overlay "$W/review_overlay.json"`；如需补充案例解读，编辑 `$W/quality_eval_payload.json` 与 `$W/draft.md` 后重跑 `reconcile -> compile -> audit`。
+- **中断续跑与探针**：`$R run-auto --work "$W" --resume-from 步骤` 续跑至 `audit`；`$R probe --work "$W" -- 命令` 留存只读命令证据。原有分脚本 CLI 保持兼容。
+- **格式与量表配置**：支持 PubMed `.xml`/`.nbib`、`.ris`、`.bib`、CSL-JSON、PDF/DOCX/XLSX/SQLite 与 Markdown/HTML/TeX；自定义规则、阈值与量表映射见 `config/` 与 `resources/`（JSON 子集 YAML，纯标准库读取）。
 
-## 产物
+## 标准产物与压缩保真策略
 
-result.json 按 output_contract 投影。内部引用、联合类型、嵌套封闭对象等常用 2020-12 子集受支持。
-未实现的注解仅记录，复杂契约需独立验证。report.md 提供完整评价及 [Cid] 句链。
-study_quality_summary.csv 每篇纳入文献一行，checkpoint_evidence_matrix.csv 每项判断一行。
-tool_trace.json 保留变量化命令。final_reply_brief.md 供终答。
-在输出目录执行 `python3 -B -I repro_quality_eval.py`，读取同目录 quality_rubric_snapshot.json，校验判定指纹。
-快照含原文，工作目录含原件，限获授权人员使用。不要公开个案数据。
+- `result.json`：按 `output_contract`（支持 2020-12 `$ref`/联合类型/嵌套封闭对象）投影；`<= 72,000 B` 全量直通，超大批量先原子存档 `$O/_index/result_full.json`，再按异常/高偏倚优先执行分层保真压缩（保留四维等级、逐字引句与非空数组），确保严格 `<= 72,000 B`。
+- `report.md`、`study_quality_summary.csv`、`checkpoint_evidence_matrix.csv`、`final_reply_brief.md`、`tool_trace.json`。
+- `repro_quality_eval.py` 与 `quality_rubric_snapshot.json`：在输出目录执行 `python3 -B -I repro_quality_eval.py` 校验独立复算与判定指纹一致。工作区含原件快照，限授权人员使用，勿公开个案数据。
 
-退 0 表示门禁通过，材料不全仍为 partial。退 2 查工作区门禁报告或协调错误。
-本包聚焦已提供的本地材料。词法规则不能判定因果、证实数据真实性或识别所有同义表达。
-配置为原创教学简表，仅借用量表名称标明应用范围。示例均为合成，MIT 许可见 LICENSE。
+退出码 `0` 表示 8/8 门禁通过（材料不全时诚实签发 `partial`）；退出码 `2` 查看 `$W/gate_report.json` 或 `$W/reconciliation_errors.json` 的 `fix_hints`。本包仅评估所供本地材料，配置为原创教学简表，示例均为合成数据，按 `LICENSE`（MIT）许可复用。
