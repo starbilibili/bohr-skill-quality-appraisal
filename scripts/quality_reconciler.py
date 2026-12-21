@@ -108,6 +108,7 @@ def _vqn_init():
             re.compile(r"\d+"),
             re.compile(rf"(?:{names})[总一共数量计为有:：=是了 \t]*(?P<val>\d+)"),
             re.compile(rf"(?P<val>\d+)[ \t]*(?:篇|条|个|项|份|(?i:studies|trials?))?[ \t]*(?:{names})"),
+            re.compile(rf"^[ \t]*(?:篇|条|个|项|份|(?i:studies|trials?))?[ \t]*(?:{names})(?![总一共数量计为有:：=是了 \t]*\d)"),
         )
     return _VQN_CACHE
 
@@ -127,7 +128,7 @@ def verify_quality_numbers(text, counts, quotes=(), verified=(), *, _prestripped
     (
         _date_re, _yrange_re, _sci_re, _semi_re, _paren_re, _ratio_re,
         _scale_re, _id_re, _alnum_re, _split_re, _glob_re, _unass_re,
-        _year_re, _unit_re, _dig_re, _fwd_re, _rev_re,
+        _year_re, _unit_re, _dig_re, _fwd_re, _rev_re, _rev_follow_re,
     ) = _vqn_init()
 
     import datetime
@@ -166,7 +167,12 @@ def verify_quality_numbers(text, counts, quotes=(), verified=(), *, _prestripped
             errors.append(m[0])
         return " "
 
-    text = _fwd_re.sub(check_lbl, text)
+    def check_fwd_lbl(m):
+        if _rev_follow_re.match(text[m.end() :]):
+            return m[0]
+        return check_lbl(m)
+
+    text = _fwd_re.sub(check_fwd_lbl, text)
     text = _rev_re.sub(check_lbl, text)
 
     def unassessable(m):

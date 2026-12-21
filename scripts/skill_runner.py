@@ -1,6 +1,8 @@
 """S18 single-entry stateless runner: Card A harness + quality-appraisal adapter."""
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import shlex
@@ -88,9 +90,9 @@ def resolve_context(args):
     work.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
     case_raw = getattr(args, "case", None)
-    case_path = Path(case_raw).resolve() if case_raw else input_dir / "case.json"
+    case_path = Path(case_raw).resolve() if isinstance(case_raw, str) and case_raw else input_dir / "case.json"
     task_raw = getattr(args, "task", None)
-    task_path = Path(task_raw).resolve() if task_raw else input_dir / "task.md"
+    task_path = Path(task_raw).resolve() if isinstance(task_raw, str) and task_raw else input_dir / "task.md"
     return dict(
         work=work, input=input_dir, output=output_dir, manager=mgr,
         case_path=case_path, task_path=task_path, saved=saved,
@@ -242,6 +244,30 @@ def cmd_inventory(ctx, args):
 
 def cmd_inspect(ctx, args):
     cap = max(200, min(HARD_MAX_CHARS, args.max_chars))
+    if getattr(args, "task", None) is True or getattr(args, "case", None) is True or getattr(args, "skeleton_hints", False):
+        parts = []
+        if getattr(args, "task", None) is True:
+            t = ctx["task_path"].read_text("utf-8") if ctx["task_path"].is_file() else ""
+            parts.append("=== task.md ===\n" + t[: min(1600, cap // 2)])
+        if getattr(args, "case", None) is True:
+            c = load_case(ctx)
+            parts.append("=== case.json ===\n" + json.dumps(c, ensure_ascii=False, indent=2)[: min(1600, cap // 2)])
+        if getattr(args, "skeleton_hints", False):
+            hp = ctx["work"] / "skeleton_hints.json"
+            h = load(hp) if hp.is_file() else {}
+            compact_h = dict(
+                case_id=h.get("case_id"),
+                plan_note=h.get("plan_note"),
+                studies_n=len(h.get("auto_detected_designs") or []),
+                auto_detected_designs=(h.get("auto_detected_designs") or [])[:12],
+                workflows=h.get("workflows"),
+                faults=h.get("faults"),
+                study_documents=(h.get("study_documents") or [])[:12],
+                anchor_grounding_rule=h.get("anchor_grounding_rule"),
+                workflow_prefill_note=h.get("workflow_prefill_note"),
+            )
+            parts.append("=== skeleton_hints ===\n" + json.dumps(compact_h, ensure_ascii=False, indent=2))
+        return emit(truncate_text_bounded("\n".join(parts), cap), ctx, "inspect")
     if args.state:
         st = ctx["manager"].load() if ctx["manager"].exists() else {"status": "uninitialized"}
         return emit(truncate_text_bounded(json.dumps(st, ensure_ascii=False, indent=2), cap), ctx, "inspect")
@@ -540,20 +566,41 @@ def cmd_audit(ctx, args):
                      blocking_issues=gate.get("blocking_issues", [])), ctx, "audit")
 
 
-def cmd_status(ctx, args):
+def _status_snapshot(ctx):
     st = ctx["manager"].load() if ctx["manager"].exists() else {"status": "uninitialized"}
     gate = load(ctx["work"] / "gate_report.json") if (ctx["work"] / "gate_report.json").is_file() else {}
     diag = load(ctx["work"] / "partial_diagnostics.json") if (ctx["work"] / "partial_diagnostics.json").is_file() else {}
-    view = dict(
+    out_dir = ctx["output"]
+    res_p = out_dir / "result.json"
+    res = load(res_p) if res_p.is_file() else {}
+    brief_p = out_dir / "final_reply_brief.md"
+    brief_txt = brief_p.read_text("utf-8") if brief_p.is_file() else ""
+    gates_map = gate.get("gates") or {}
+    gates_passed = sum(1 for v in gates_map.values() if v)
+    jsonl_files = sorted(str(p.relative_to(out_dir)) for p in out_dir.rglob("*.jsonl")) if out_dir.is_dir() else []
+    repro_p = out_dir / "repro_quality_eval.py"
+    from common import tokens as _tok
+    return dict(
         case_id=st.get("case_id"), status=st.get("status"),
         current_step=st.get("current_step"), completed_steps=st.get("completed_steps"),
         failed_step=st.get("failed_step"), blocking_issues=st.get("blocking_issues", [])[:10],
         resume_from_hint=st.get("resume_from_hint"), next_cmd=st.get("next_cmd"),
-        gate_status=gate.get("status"), gates=gate.get("gates"),
+        gate_status=gate.get("status"), gates=gates_map,
+        gates_passed=gates_passed, gates_total=len(gates_map),
         pipeline_status=diag.get("pipeline_status"),
         uncomputed_required_fields=diag.get("uncomputed_required_fields", []),
+        result_status=res.get("status"),
+        result_json_bytes=res_p.stat().st_size if res_p.is_file() else 0,
+        result_compacted=(out_dir / "_index" / "result_full.json").is_file(),
+        jsonl_files=jsonl_files,
+        repro_present=repro_p.is_file(),
+        brief_tokens=_tok(brief_txt) if brief_txt else 0,
+        brief_preview=brief_txt[:1400],
     )
-    return emit(view, ctx, "status")
+
+
+def cmd_status(ctx, args):
+    return emit(_status_snapshot(ctx), ctx, "status")
 
 
 def cmd_probe(ctx, args):
@@ -590,6 +637,7 @@ def cmd_run_auto(ctx, args):
         ("compile", ["compile"]),
         ("audit", ["audit"]),
     ]
+    ran = []
     for step, sub_argv in sequence:
         if STEPS.index(step) < start_idx:
             continue
@@ -598,11 +646,19 @@ def cmd_run_auto(ctx, args):
         if sub_argv[:2] == ["plan", "--emit-skeleton"] and (w / "payload_skeleton.json").is_file() \
                 and (w / "appraisal_plan.json").is_file():
             continue
-        rc = dispatch(sub_argv + ["--work", str(w), "--input", str(ctx["input"]),
-                                  "--output", str(ctx["output"]), "--case", str(ctx["case_path"])])
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = dispatch(sub_argv + ["--work", str(w), "--input", str(ctx["input"]),
+                                      "--output", str(ctx["output"]), "--case", str(ctx["case_path"])])
         if rc != 0:
+            err_txt = buf.getvalue().strip()
+            if err_txt:
+                print(truncate_text_bounded(err_txt, HARD_MAX_CHARS))
             return rc
-    return 0
+        ran.append(sub_argv[0])
+    snap = _status_snapshot(ctx)
+    snap["steps_ran"] = ran
+    return emit(snap, ctx, "run-auto")
 
 
 def build_parser():
@@ -621,9 +677,13 @@ def build_parser():
     sp.add_argument("--bootstrap", action="store_true")
     sp.add_argument("--stdlib-only", dest="stdlib_only", action="store_true")
     sp.add_argument("--exclude", nargs="*", default=[])
-    sp = sub.add_parser("inspect"); common(sp)
+    sp = sub.add_parser("inspect")
+    for opt in ("--work", "--input", "--output"):
+        sp.add_argument(opt)
+    sp.add_argument("--case", nargs="?", const=True, default=None)
+    sp.add_argument("--task", nargs="?", const=True, default=None)
     for flag in ("list", "tables", "scales", "ref-graph", "faults", "workflows",
-                 "include-references", "summary", "state", "contract"):
+                 "include-references", "summary", "state", "contract", "skeleton-hints"):
         sp.add_argument("--" + flag, action="store_true")
     for flag in ("doc", "record", "search", "regex", "cursor"):
         sp.add_argument("--" + flag)

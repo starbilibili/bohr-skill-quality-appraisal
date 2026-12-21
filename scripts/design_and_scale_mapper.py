@@ -398,7 +398,19 @@ def make_plan(inv, case, blocks, plan):
         or plan.get("research_question")
         or inv["task"][:500]
         or "Appraise supplied studies",
-        screening_scope=case.get("screening_scope") or plan.get("screening_scope", {}),
+        screening_scope=(
+            case["screening_scope"]
+            if isinstance(case.get("screening_scope"), dict)
+            else (
+                {"scope_text": case["screening_scope"].strip()}
+                if isinstance(case.get("screening_scope"), str) and case["screening_scope"].strip()
+                else (
+                    {"inclusion_terms": [str(t) for t in case["screening_scope"]]}
+                    if isinstance(case.get("screening_scope"), list)
+                    else obj(plan.get("screening_scope"))
+                )
+            )
+        ),
         scale_selection_policy=dict(mapping=mapping),
         study_design_assignments=works,
         non_overreach_locks=locks,

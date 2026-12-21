@@ -1,6 +1,7 @@
 """Eight independent release checks. Failure keeps the candidate available."""
 
 from contract_compiler import *
+from contract_compiler import _serialized_bytes
 from common import _hc_mod
 
 
@@ -82,6 +83,7 @@ def audit_batch(a):
             require(final.get("case_id") == expected, "case id")
         errors = validate_against_contract(final, schema, notes)
         require(not errors, str(errors))
+        require(_serialized_bytes(final) <= RESULT_TRIGGER_BYTES, "result exceeds 72000 B")
 
     def rebuild():
         require(
@@ -195,6 +197,9 @@ def audit_batch(a):
             except (ValueError, TypeError, KeyError, OSError):
                 pass
         final = downgrade(final, schema, errors)
+    if _serialized_bytes(final) > RESULT_TRIGGER_BYTES:
+        final, _ = compact_result(final, schema)
+    assert _serialized_bytes(final) <= RESULT_TRIGGER_BYTES
     write(o / "result.json", final)
     if not errors:
         write(o / "final_reply_brief.md", candidate.get("final_brief") or candidate["files"][FILES[3]])
